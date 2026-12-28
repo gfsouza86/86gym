@@ -4767,6 +4767,41 @@ function bodySvgHighlightDay(view, groups){
     ${zoneMarkup}
   </svg>`;
 }
+/* Marcar um treino como feito em um dia escolhido */
+function openMarkWorkout(k){
+  const [yy, mm, dd] = k.split('-').map(Number);
+  const label = new Date(yy, mm-1, dd).toLocaleDateString('pt-BR', { day:'2-digit', month:'long' });
+  const feitos = DB.historico.filter(h=> h.tipo==='forca' && todayKey(h.data)===k);
+  const lista = DB.treinos.map(t=> `
+    <div style="font-size:12px;color:var(--muted);font-weight:700;margin:12px 0 6px;">${escapeHtml(t.nome||'Treino')}</div>
+    ${(t.divisoes||[]).map(d=>{
+      const ja = feitos.some(h=> h.treinoId===t.id && h.divisaoLetra===d.letra);
+      return `<button class="btn secondary" data-mark="${t.id}:${d.id}" style="margin-bottom:8px;" ${ja||!(d.exercicios||[]).length?'disabled':''}>${escapeHtml(d.letra||'')}${d.nome?' · '+escapeHtml(d.nome):''}${ja?' ✓':''}</button>`;
+    }).join('')}`).join('');
+  const bg = openModal(`
+    <button class="close-x">&times;</button>
+    <h3 style="margin-bottom:2px;">Qual treino você fez?</h3>
+    <p style="color:var(--muted);font-size:13px;margin:0;">${escapeHtml(label)}</p>
+    ${lista || '<p style="color:var(--muted);font-size:13px;">Você ainda não tem treinos cadastrados.</p>'}
+  `);
+  bg.querySelector('.close-x').onclick = ()=> closeModal(bg);
+  bg.querySelectorAll('[data-mark]').forEach(el=> el.onclick = ()=>{
+    const [tid, did] = el.dataset.mark.split(':');
+    const t = DB.treinos.find(x=> String(x.id)===tid);
+    const d = t && t.divisoes.find(x=> String(x.id)===did);
+    if(!d) return;
+    const exercicios = d.exercicios.map(ex=>{
+      const n = Number(ex.series)||1, reps = parseInt(ex.repeticoes,10)||0, carga = Number(ex.carga)||0;
+      return { nome: ex.nome, setsTotal:n, setsFeitas:n, carga, repsMedias:reps,
+        setsDetalhados: Array.from({length:n}, ()=>({reps, carga, done:true, warmup:false, rir:null, falha:false})) };
+    });
+    if(isRestDay(k)) toggleRestDay(k);
+    DB.historico = DB.historico.filter(h=> !(h.tipo==='descanso' && todayKey(h.data)===k));
+    DB.historico.push({ id:uid(), tipo:'forca', treinoId:t.id, treinoNome:t.nome, divisaoLetra:d.letra,
+      data:new Date(yy, mm-1, dd, 12).getTime(), duracaoSegundos:0, exercicios, nota:'', humor:null });
+    saveHistorico(); closeModal(bg); showToast('Treino marcado ✓'); render();
+  });
+}
 function openEmptyDay(k){
   const [yy, mm, dd] = k.split('-').map(Number);
   const dt = new Date(yy, mm-1, dd);
@@ -4777,10 +4812,10 @@ function openEmptyDay(k){
   if(diff > 0){ msg = 'Esse dia ainda não chegou.'; }
   else if(diff === 0){
     msg = 'Você ainda não registrou nada hoje.';
-    actions = '<button class="btn" id="ed-train">Escolher treino</button><button class="btn secondary" id="ed-rest" style="margin-top:8px;">Marcar descanso</button>';
+    actions = '<button class="btn" id="ed-train">Treinar agora</button><button class="btn secondary" id="ed-mark" style="margin-top:8px;">Marcar treino como feito</button><button class="btn secondary" id="ed-rest" style="margin-top:8px;">Marcar descanso</button>';
   } else {
     msg = 'Nenhum treino registrado neste dia.';
-    actions = '<button class="btn secondary" id="ed-rest">Marcar como descanso</button>';
+    actions = '<button class="btn" id="ed-mark">Marcar treino como feito</button><button class="btn secondary" id="ed-rest" style="margin-top:8px;">Marcar como descanso</button>';
   }
   const bg = openModal(`
     <button class="close-x">&times;</button>
@@ -4792,6 +4827,7 @@ function openEmptyDay(k){
   bg.querySelector('.close-x').onclick = ()=> closeModal(bg);
   bg.querySelector('#ed-close').onclick = ()=> closeModal(bg);
   const tr = bg.querySelector('#ed-train'); if(tr) tr.onclick = ()=>{ closeModal(bg); go('treinar'); };
+  const mk = bg.querySelector('#ed-mark'); if(mk) mk.onclick = ()=>{ closeModal(bg); openMarkWorkout(k); };
   const rs = bg.querySelector('#ed-rest');
   if(rs) rs.onclick = ()=>{
     toggleRestDay(k);
@@ -4802,7 +4838,7 @@ function openEmptyDay(k){
 function openDayDetail(dateKey){
   const groups = muscleHighlightsForDay(dateKey);
   const sessionList = DB.historico.filter(h => todayKey(h.data) === dateKey).sort((a,b) => a.data - b.data);
-  if(!sessionList.length){ showToast('Nenhum registro neste dia'); return; }
+  if(!sessionList.length){ openEmptyDay(dateKey); return; }
   const [yy, mm, dd] = dateKey.split('-').map(Number);
   const dayDate = new Date(yy, mm-1, dd);
   const dateLabel = dayDate.toLocaleDateString('pt-BR', { weekday:'long', day:'2-digit', month:'long' });
@@ -4841,10 +4877,12 @@ function openDayDetail(dateKey){
         <div style="font-size:11px;color:${tagColor};margin-top:4px;text-transform:uppercase;letter-spacing:0.8px;font-weight:800;">${tag}</div>
       </div>`;
     }).join('')}
-    <button class="btn secondary" style="margin-top:12px;" id="day-close">Fechar</button>
+    <button class="btn" style="margin-top:12px;" id="day-mark">Marcar treino como feito</button>
+    <button class="btn secondary" style="margin-top:8px;" id="day-close">Fechar</button>
   `);
   bg.querySelector('.close-x').onclick = ()=> closeModal(bg);
   bg.querySelector('#day-close').onclick = ()=> closeModal(bg);
+  bg.querySelector('#day-mark').onclick = ()=>{ closeModal(bg); openMarkWorkout(dateKey); };
 }
 function renderTopMusclesRank(){
   const days = RESUMO_PERIOD;

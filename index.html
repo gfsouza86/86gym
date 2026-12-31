@@ -993,7 +993,7 @@ const KEYS = {
   checkin:'86gym_checkin_v9', badges:'86gym_badges_v9',
   challenges:'86gym_challenges_v9', annual:'86gym_annual_v9',
   goals:'86gym_goals_v9', idb:'86gym_idb_v9',
-  onboarded:'86gym_onboarded_v9', lastBackup:'86gym_last_backup_v9',
+  onboarded:'86gym_onboarded_v9', lastBackup:'86gym_last_backup_v9', backupSnooze:'86gym_backup_snooze_v9',
   exdbCache:'86gym_exdb_cache_v1',
   favs:'86gym_favs_v1', exNotes:'86gym_exnotes_v1',
   restDays:'86gym_rest_days_v1', injuries:'86gym_injuries_v1', tempos:'86gym_tempos_v1',
@@ -3272,6 +3272,22 @@ function openWarmupPicker(exi, cargaBase){
     ex.sets = [...novas, ...ex.sets];
     persistSession(); closeModal(bg); render(); showToast('Aquecimento adicionado 🔥');
   };
+}
+/* Lembrete mensal de backup, na tela inicial */
+function showBackupReminder(){
+  const mes = 30*24*60*60*1000;
+  const ultimo = Number(safeGet(KEYS.lastBackup)||0);
+  const adiado = Number(safeGet(KEYS.backupSnooze)||0);
+  if(!DB.historico.length || Date.now()-ultimo < mes || Date.now()-adiado < mes) return;
+  if(document.getElementById('backup-reminder')) return;
+  const card = document.createElement('div');
+  card.className = 'card'; card.id = 'backup-reminder';
+  card.innerHTML = `<b>Faça um backup dos seus treinos</b>
+    <p style="color:var(--muted);font-size:13px;margin:4px 0 10px;">${ultimo ? 'Último backup: '+dateShort(ultimo) : 'Você ainda não fez nenhum backup.'}</p>
+    <div class="row"><button type="button" class="btn secondary" id="bk-later" style="flex:1;">Agora não</button><button type="button" class="btn" id="bk-now" style="flex:1;">Salvar backup</button></div>`;
+  view.prepend(card);
+  card.querySelector('#bk-later').onclick = ()=>{ safeSet(KEYS.backupSnooze, Date.now().toString()); card.remove(); };
+  card.querySelector('#bk-now').onclick = ()=>{ exportBackup(); card.remove(); };
 }
 /* Menus da tela de treino e destaque da série atual */
 function openActionMenu(titulo, itens){
@@ -6977,16 +6993,16 @@ function bindScreenEvents(){
       const isLastSet = si === ex.sets.length-1;
       // RPE picker automático (depois do change)
       const askRPE = s2.askRPE && el.checked && !isWarmup && !ex.sets[si].rir;
-      if(el.checked && !isLastSet && descansoEfetivo>0){ ex.descanso = descansoEfetivo; startRestTimer(exi); if(askRPE) setTimeout(()=> openRPEPicker(exi, si), 300); return; }
+      if(el.checked && !isLastSet && descansoEfetivo>0){ startRestTimer(exi, descansoEfetivo); if(askRPE) setTimeout(()=> openRPEPicker(exi, si), 300); return; }
       if(el.checked && isLastSet && grupo){
         const grupoExs = SESSION.exercicios.filter(e=> e.grupo === grupo);
         const todos = grupoExs.every(e=> e.sets.every(s=>s.done));
-        if(todos && descansoEfetivo>0){ ex.descanso = descansoEfetivo; startRestTimer(exi); if(askRPE) setTimeout(()=> openRPEPicker(exi, si), 300); return; }
+        if(todos && descansoEfetivo>0){ startRestTimer(exi, descansoEfetivo); if(askRPE) setTimeout(()=> openRPEPicker(exi, si), 300); return; }
       }
       if(el.checked && ex.supersetId){
         const members = SESSION.exercicios.filter(e=> e.supersetId === ex.supersetId);
         const allDone = members.every(e=> e.sets.every(s=>s.done));
-        if(allDone && descansoEfetivo>0){ ex.descanso = descansoEfetivo; startRestTimer(exi); if(askRPE) setTimeout(()=> openRPEPicker(exi, si), 300); return; }
+        if(allDone && descansoEfetivo>0){ startRestTimer(exi, descansoEfetivo); if(askRPE) setTimeout(()=> openRPEPicker(exi, si), 300); return; }
       }
       const fillEl = view.querySelector('.session-progress-bar .fill');
       if(fillEl){
@@ -7072,6 +7088,7 @@ view.querySelectorAll('[data-del-set]').forEach(el=> el.addEventListener('click'
       go('historico');
     }catch(err){ console.error('[86gym finalizar]', err); showGlobalError('Erro: ' + (err.message||'?')); }
   });
+  if(ROUTE.name==='treinar') showBackupReminder();
   if(ROUTE.name==='treino_exec'){
     startSessionClock();
     refreshExecUI();

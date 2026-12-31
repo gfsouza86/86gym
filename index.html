@@ -234,7 +234,13 @@
   .set-table tbody tr.swipe-miss{background:color-mix(in srgb, var(--danger) 12%, transparent);}
   .set-table tr.warmup-row td{color:var(--muted);opacity:0.78;}
   .set-table tr.fail-row td:nth-child(3){color:var(--danger);}
-  .set-table tr.done-row td{opacity:0.72;}
+  .set-table tr.done-row td{opacity:0.42;}
+  .set-table tr.current-set td{background:color-mix(in srgb, var(--lime) 13%, transparent);}
+  .set-table tr.current-set td:first-child{box-shadow:inset 3px 0 0 var(--lime);}
+  .set-num{min-width:48px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--text);font-family:var(--font-display);font-weight:800;font-size:14px;cursor:pointer;}
+  .set-num.wu{color:var(--orange);}
+  .set-num span{font-size:9px;color:var(--muted);}
+  .set-actions[hidden], .exec-ex-actions [hidden]{display:none !important;}
   .set-table tr.done-row td:last-child{opacity:1;}
 
   /* Stepper (reps + carga) */
@@ -3267,6 +3273,45 @@ function openWarmupPicker(exi, cargaBase){
     persistSession(); closeModal(bg); render(); showToast('Aquecimento adicionado 🔥');
   };
 }
+/* Menus da tela de treino e destaque da série atual */
+function openActionMenu(titulo, itens){
+  const bg = openModal(`<button class="close-x">&times;</button><h3 style="margin-bottom:12px;">${escapeHtml(titulo)}</h3>
+    ${itens.map((it,i)=>`<button class="btn ${it.perigo?'danger':'secondary'}" data-item="${i}" style="margin-bottom:8px;">${it.texto}</button>`).join('')}`);
+  bg.querySelector('.close-x').onclick = ()=> closeModal(bg);
+  bg.querySelectorAll('[data-item]').forEach(el=> el.onclick = ()=>{ closeModal(bg); itens[Number(el.dataset.item)].alvo.click(); });
+}
+function refreshExecUI(){
+  if(ROUTE.name!=='treino_exec' || !SESSION) return;
+  const exs = SESSION.exercicios, aberto = e=> e.sets.some(st=>!st.done);
+  let exi = exs.findIndex(e=> aberto(e) && e.sets.some(st=>st.done));
+  if(exi<0) exi = exs.findIndex(aberto);
+  document.querySelectorAll('tr.current-set').forEach(tr=> tr.classList.remove('current-set'));
+  if(exi>=0) document.querySelector(`[data-set-row="${exi}:${exs[exi].sets.findIndex(st=>!st.done)}"]`)?.classList.add('current-set');
+  const todas = exs.flatMap(e=> e.sets).filter(st=>!st.warmup);
+  const quase = todas.length && todas.filter(st=>st.done).length / todas.length >= 0.8;
+  const btn = document.getElementById('btn-finalizar-treino');
+  if(btn) btn.classList.toggle('secondary', !quase);
+}
+document.addEventListener('change', ()=> setTimeout(refreshExecUI, 0));
+document.addEventListener('click', e=>{
+  const sm = e.target.closest('[data-set-menu]');
+  if(sm){
+    const row = sm.closest('tr'), itens = [];
+    const wu = row.querySelector('[data-mark-warmup]'), un = row.querySelector('[data-unmark-warmup]'), del = row.querySelector('[data-del-set]');
+    if(wu) itens.push({texto:'Marcar como aquecimento', alvo:wu});
+    if(un) itens.push({texto:'Voltar a série normal', alvo:un});
+    if(del) itens.push({texto:'Excluir série', alvo:del, perigo:true});
+    openActionMenu('Série', itens); return;
+  }
+  const em = e.target.closest('[data-ex-menu]');
+  if(em){
+    const card = em.closest('.exec-ex-card');
+    openActionMenu(SESSION.exercicios[Number(em.dataset.exMenu)].nome, [
+      {texto:'Trocar exercício', alvo:card.querySelector('[data-swap-ex]')},
+      {texto:'Adiar para depois', alvo:card.querySelector('[data-postpone-ex]')}
+    ]);
+  }
+});
 /* Timer de descanso: barra compacta, tela expandida e aviso de fim */
 function restNextSet(exi){
   let ex = SESSION.exercicios[exi];
@@ -3423,8 +3468,8 @@ function ExecucaoScreen(treinoId, divisaoId){
       const numSeries = st.warmup ? 'A' : (ex.sets.slice(0,si).filter(x=>!x.warmup).length + 1);
       return `<tr data-set-row="${exi}:${si}" class="${st.warmup ? 'warmup-row' : ''} ${st.falha ? 'fail-row' : ''} ${st.done ? 'done-row' : ''}">
         <td style="white-space:nowrap;min-width:56px;">
-          <div style="font-family:var(--font-display);font-weight:800;font-size:14px;color:${st.warmup?'var(--orange)':'var(--text)'};">#${numSeries}</div>
-          <div class="set-actions">
+          <button type="button" class="set-num ${st.warmup?'wu':''}" data-set-menu="${exi}:${si}" aria-label="Opções da série">#${numSeries} <span>▾</span></button>
+          <div class="set-actions" hidden>
             ${!st.warmup ? `<button class="icon-btn mini" style="padding:0;width:18px;height:18px;font-weight:800;font-size:11px;" data-mark-warmup="${exi}:${si}" title="Aquecimento">A</button>` : `<button class="icon-btn mini" style="padding:0;width:18px;height:18px;font-size:11px;" data-unmark-warmup="${exi}:${si}" title="Remover A">A</button>`}
             ${!st.warmup ? `<button class="icon-btn mini" style="padding:0;width:18px;height:18px;" data-del-set="${exi}:${si}" title="Excluir">✕</button>` : ''}
           </div>
@@ -3473,10 +3518,11 @@ function ExecucaoScreen(treinoId, divisaoId){
         <div class="exec-ex-actions" style="flex-basis:100%;justify-content:flex-end;flex-wrap:wrap;">
           <span class="grp-chip" data-grp="${escapeHtml(eGrp)}">${escapeHtml(eGrp)}</span>
           ${compareBadge}
+          <button type="button" class="icon-btn" data-ex-menu="${exi}" aria-label="Mais opções">⋯</button>
           ${!ex.sets.some(st=>st.warmup) ? `<button class="icon-btn mini" data-gen-warmup="${exi}" title="Gerar aquecimento" style="color:var(--orange);">${ICONS.bolt}</button>` : ''}
           ${injured ? `<button class="icon-btn mini" data-suggest-swap="${exi}" title="Sugerir substituto" style="color:var(--lime);background:var(--lime-dim);">${ICONS.bolt}</button>` : ''}
-          <button class="icon-btn mini" data-swap-ex="${exi}" title="Trocar">${ICONS.swap}</button>
-          <button class="icon-btn mini" data-postpone-ex="${exi}" title="Adiar">${ICONS.arrowDown}</button>
+          <button hidden class="icon-btn mini" data-swap-ex="${exi}" title="Trocar">${ICONS.swap}</button>
+          <button hidden class="icon-btn mini" data-postpone-ex="${exi}" title="Adiar">${ICONS.arrowDown}</button>
         </div>
       </div>
       <div class="exec-body">
@@ -7028,6 +7074,7 @@ view.querySelectorAll('[data-del-set]').forEach(el=> el.addEventListener('click'
   });
   if(ROUTE.name==='treino_exec'){
     startSessionClock();
+    refreshExecUI();
     if(SESSION && SESSION.timer && SESSION.timer.running && !_restTimerRef){
       if(SESSION.timer.endTime && SESSION.timer.endTime > Date.now()){ _restTimerRef = setInterval(restTimerTick, 200); SESSION.timer.interval = _restTimerRef; }
       else stopRestTimer();

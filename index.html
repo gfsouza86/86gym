@@ -3426,9 +3426,8 @@ function ExecucaoScreen(treinoId, divisaoId){
     </div>` : '';
 
     return `<div class="exec-ex-card ${done?'done':''} ${collapsed?'collapsed':''} ${ssClass}" data-exi="${exi}">
-      <div class="exec-ex-head">
+      <div class="exec-ex-head" style="flex-wrap:wrap;">
         <button class="toggle-btn" data-toggle-collapse="${exi}">${ICONS.chevronDown}</button>
-        ${exThumbHtml(ex.nome, eGrp)}
         <div class="exec-ex-titles">
           <div class="exec-ex-title">
             ${ssLabel?`<span class="superset-badge">${ssLabel}</span>`:''}
@@ -3437,14 +3436,14 @@ function ExecucaoScreen(treinoId, divisaoId){
             ${ex.dropSet? '<span class="grp-chip" data-grp="Outros" style="background:var(--orange);">DS</span>':''}
           </div>
         </div>
-        <div class="exec-ex-actions">
+        <div class="help-icon" data-help="${escapeHtml(ex.nome)}" role="button" tabindex="0">?</div>
+        <div class="exec-ex-actions" style="flex-basis:100%;justify-content:flex-end;flex-wrap:wrap;">
           <span class="grp-chip" data-grp="${escapeHtml(eGrp)}">${escapeHtml(eGrp)}</span>
           ${compareBadge}
           ${!ex.sets.some(st=>st.warmup) ? `<button class="icon-btn mini" data-gen-warmup="${exi}" title="Gerar aquecimento" style="color:var(--orange);">${ICONS.bolt}</button>` : ''}
           ${injured ? `<button class="icon-btn mini" data-suggest-swap="${exi}" title="Sugerir substituto" style="color:var(--lime);background:var(--lime-dim);">${ICONS.bolt}</button>` : ''}
           <button class="icon-btn mini" data-swap-ex="${exi}" title="Trocar">${ICONS.swap}</button>
           <button class="icon-btn mini" data-postpone-ex="${exi}" title="Adiar">${ICONS.arrowDown}</button>
-          <div class="help-icon" data-help="${escapeHtml(ex.nome)}" role="button" tabindex="0">?</div>
         </div>
       </div>
       <div class="exec-body">

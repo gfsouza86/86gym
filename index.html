@@ -677,26 +677,27 @@
     border-radius:8px;padding:4px 9px;margin-top:6px;color:var(--blue);font-weight:700;}
   .stagnation-alert{font-size:11.5px;color:var(--orange);margin-top:6px;
     padding:6px 10px;background:rgba(255,106,69,0.1);border-radius:8px;}
-  .timer-banner{position:fixed;bottom:calc(86px + env(safe-area-inset-bottom));
-    left:50%;transform:translateX(-50%);
-    width:calc(100% - 32px);max-width:420px;z-index:60;
-    background:linear-gradient(160deg,#1c3a52 0%,#0d1f30 100%);
-    border:1px solid rgba(255,255,255,0.08);color:#fff;
-    border-radius:24px;padding:18px 20px 18px;
-    display:flex;flex-direction:column;align-items:center;gap:2px;
-    box-shadow:0 16px 40px rgba(0,0,0,0.55);}
-  .timer-banner .t-label{font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--orange);}
-  .timer-banner .t-ex{font-size:13.5px;font-weight:700;color:rgba(255,255,255,0.85);text-align:center;
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;margin-top:2px;}
-  .timer-banner .t-ring-wrap{position:relative;width:132px;height:132px;margin:10px 0 6px;}
-  .timer-banner .t-ring-svg{width:100%;height:100%;transform:rotate(-90deg);}
-  .timer-banner .t-ring-bg{fill:none;stroke:rgba(255,255,255,0.12);stroke-width:9;}
-  .timer-banner .t-ring-fg{fill:none;stroke:var(--orange);stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset 1s linear;}
-  .timer-banner .t-ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
-  .timer-banner .t-ring-center .t-num{font-family:var(--font-display);font-weight:800;font-size:40px;line-height:1;color:#fff;}
-  .timer-banner .t-ring-center .t-unit{font-size:11px;color:rgba(255,255,255,0.55);letter-spacing:0.3px;margin-top:3px;}
-  .timer-banner .t-stop{background:rgba(255,255,255,0.12);border:none;color:#fff;
-    border-radius:12px;padding:10px 26px;font-size:12px;font-weight:800;cursor:pointer;font-family:'Inter';letter-spacing:0.5px;margin-top:2px;}
+  .timer-banner{position:fixed;bottom:calc(86px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+    width:calc(100% - 24px);max-width:420px;z-index:60;box-sizing:border-box;padding:14px 16px;border-radius:22px;
+    background:#1a1d22;color:#fff;border:1px solid rgba(255,255,255,0.1);box-shadow:0 16px 40px rgba(0,0,0,0.55);
+    display:flex;flex-direction:column;gap:10px;}
+  .timer-banner .t-top{display:flex;justify-content:space-between;align-items:center;gap:12px;}
+  .timer-banner .t-sm{font-size:12.5px;color:#b4bac4;}
+  .timer-banner .t-time{display:block;background:none;border:0;padding:0;color:#fff;cursor:pointer;font-family:var(--font-display);font-weight:800;font-size:44px;line-height:1.05;font-variant-numeric:tabular-nums;}
+  .timer-banner .t-next{text-align:right;min-width:0;}
+  .timer-banner .t-next b{display:block;font-size:18px;}
+  .timer-banner .t-track{height:7px;border-radius:4px;background:#30343c;overflow:hidden;}
+  .timer-banner .t-fill{height:100%;background:var(--orange);transition:width .3s linear;}
+  .timer-banner .t-btns{display:flex;gap:8px;}
+  .timer-banner .t-btns button{flex:1;height:44px;border:0;border-radius:13px;background:#2b2f37;color:#fff;font:800 14px 'Inter',sans-serif;cursor:pointer;}
+  .timer-banner .t-btns button.go{background:#C8F94B;color:#0A0B0D;}
+  .timer-banner.full{top:0;bottom:0;left:0;transform:none;width:100%;max-width:none;border-radius:0;border:0;z-index:200;justify-content:center;
+    padding:24px 24px calc(24px + env(safe-area-inset-bottom));gap:16px;text-align:center;}
+  .timer-banner.full .t-time{font-size:min(30vw,128px);margin:0 auto;}
+  .timer-banner.done .t-title{font-family:var(--font-display);font-weight:800;font-size:34px;color:#C8F94B;text-align:center;}
+  .timer-banner.done .t-sm{text-align:center;}
+  .timer-banner.done .t-fill{background:#C8F94B;}
+  #exec-container.with-timer{padding-bottom:200px;}
   .session-clock{text-align:center;color:var(--muted);font-size:13px;margin-bottom:14px;}
   .session-clock b{color:var(--text);font-family:var(--font-display);font-weight:700;font-size:19px;}
   .session-clock .paused-tag{color:var(--orange);font-weight:700;}
@@ -3233,24 +3234,82 @@ function sessionElapsedSeconds(){
   const pausedMs = (SESSION.pausedSegundos||0)*1000 + (SESSION.pausedAt ? Date.now() - SESSION.pausedAt : 0);
   return Math.max(0, (Date.now() - SESSION.startTime - pausedMs)/1000);
 }
+/* Timer de descanso: barra compacta, tela expandida e aviso de fim */
+function restNextSet(exi){
+  let ex = SESSION.exercicios[exi];
+  if(!ex || ex.sets.every(st=>st.done)) ex = SESSION.exercicios.find(e=> e.sets.some(st=>!st.done));
+  if(!ex) return null;
+  const i = ex.sets.findIndex(st=>!st.done), st = ex.sets[i];
+  const n = ex.sets.slice(0, i+1).filter(x=>!x.warmup).length;
+  return { exi: SESSION.exercicios.indexOf(ex), nome: ex.nome, serie: st.warmup ? 'aquecimento' : 'série '+n, detalhe: `${st.carga} kg × ${st.repeticoes}` };
+}
+function restBannerHtml(){
+  const t = SESSION.timer;
+  const done = !t.running && t.doneEx !== null && t.doneEx !== undefined;
+  if(!t.running && !done) return '';
+  const nx = restNextSet(done ? t.doneEx : t.exIdx);
+  const nome = nx ? escapeHtml(nx.nome) : '';
+  const prox = nx ? `<span class="t-sm">Próxima: ${nx.serie}</span><b>${nx.detalhe}</b>` : '<b>Última série feita</b>';
+  if(done) return `<div class="timer-banner done" id="timer-banner" role="status">
+    <div class="t-title">Pode ir!</div>
+    <div class="t-sm">${nx ? `${nome} · ${nx.serie}, ${nx.detalhe}` : 'Todas as séries foram feitas'}</div>
+    <div class="t-track"><div class="t-fill" style="width:100%"></div></div>
+    <div class="t-btns"><button type="button" data-rest="more">+30 s</button><button type="button" class="go" data-rest="start" style="flex:2;">${nx?'Começar série':'Fechar'}</button></div>
+  </div>`;
+  const pct = t.total ? Math.min(100, t.secondsLeft / t.total * 100) : 0;
+  const track = `<div class="t-track"><div class="t-fill" id="timer-fill" style="width:${pct}%"></div></div>`;
+  const time = `<button type="button" class="t-time" id="timer-num" data-rest="toggle" aria-label="Expandir ou minimizar o timer">${formatSeconds(t.secondsLeft)}</button>`;
+  if(t.expanded) return `<div class="timer-banner full" id="timer-banner">
+    <div class="t-sm">Descanso · ${escapeHtml(SESSION.exercicios[t.exIdx]?.nome||'')}</div>
+    ${time}
+    <div class="t-next" style="text-align:center;">${prox}</div>
+    ${track}
+    <div class="t-btns"><button type="button" data-rest="-15">−15 s</button><button type="button" data-rest="15">+15 s</button></div>
+    <div class="t-btns"><button type="button" data-rest="toggle">Minimizar</button><button type="button" class="go" data-rest="skip">Pular descanso</button></div>
+  </div>`;
+  return `<div class="timer-banner" id="timer-banner">
+    <div class="t-top"><div><span class="t-sm">Descanso</span>${time}</div><div class="t-next">${prox}</div></div>
+    ${track}
+    <div class="t-btns"><button type="button" data-rest="-15">−15 s</button><button type="button" data-rest="15">+15 s</button><button type="button" data-rest="skip">Pular</button></div>
+  </div>`;
+}
+function restAction(a){
+  const t = SESSION && SESSION.timer; if(!t) return;
+  if(a==='toggle'){ t.expanded = !t.expanded; render(); }
+  else if(a==='skip'){ stopRestTimer(); render(); }
+  else if(a==='more'){ startRestTimer(t.doneEx, 30); }
+  else if(a==='start'){
+    const nx = restNextSet(t.doneEx); t.doneEx = null; render();
+    if(nx) document.querySelector(`.exec-ex-card[data-exi="${nx.exi}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
+  } else if(t.running){
+    const delta = Number(a);
+    t.endTime = Math.max(Date.now(), t.endTime + delta*1000);
+    t.secondsLeft = Math.ceil((t.endTime - Date.now())/1000);
+    t.total = Math.max(t.total + delta, t.secondsLeft, 1);
+    scheduleRestNotification(t.endTime, SESSION.exercicios[t.exIdx]?.nome);
+    restTimerTick(); if(t.running) render();
+  }
+}
 function stopRestTimer(){
+  if(SESSION && SESSION.timer){ SESSION.timer.doneEx = null; SESSION.timer.expanded = false; }
   if(_restTimerRef){ clearInterval(_restTimerRef); _restTimerRef = null; }
   if(SESSION && SESSION.timer){ SESSION.timer.running = false; SESSION.timer.exIdx = null; SESSION.timer.interval = null; SESSION.timer.endTime = null; SESSION.timer.secondsLeft = 0; }
   safeDel(KEYS.pendingNotif);
 }
-function startRestTimer(exi){
+function startRestTimer(exi, segundos){
   const ex = SESSION.exercicios[exi];
   stopRestTimer();
-  if(!ex.descanso || ex.descanso <= 0){ render(); return; }
+  const dur = segundos || ex.descanso;
+  if(!dur || dur <= 0){ render(); return; }
   SESSION.timer.running = true;
   SESSION.timer.exIdx = exi;
-  SESSION.timer.total = ex.descanso;
-  SESSION.timer.endTime = Date.now() + ex.descanso * 1000;
-  SESSION.timer.secondsLeft = ex.descanso;
+  SESSION.timer.total = dur;
+  SESSION.timer.endTime = Date.now() + dur * 1000;
+  SESSION.timer.secondsLeft = dur;
   haptic('medium');
-  render();
   _restTimerRef = setInterval(restTimerTick, 200);
   SESSION.timer.interval = _restTimerRef;
+  render();
   scheduleRestNotification(SESSION.timer.endTime, ex.nome);
 }
 function restTimerTick(){
@@ -3260,19 +3319,17 @@ function restTimerTick(){
   const remaining = Math.max(0, Math.ceil((t.endTime - Date.now()) / 1000));
   t.secondsLeft = remaining;
   const numEl = document.getElementById('timer-num');
-  if(numEl) numEl.textContent = remaining;
-  const ringEl = document.getElementById('timer-ring-fg');
-  if(ringEl && t.total){
-    const ringR = 54, ringCirc = 2 * Math.PI * ringR;
-    const pct = Math.max(0, Math.min(1, remaining / t.total));
-    ringEl.style.strokeDashoffset = (ringCirc * (1 - pct)).toFixed(2);
-  }
+  if(numEl) numEl.textContent = formatSeconds(remaining);
+  const fillEl = document.getElementById('timer-fill');
+  if(fillEl && t.total) fillEl.style.width = Math.min(100, remaining / t.total * 100) + '%';
   if(remaining <= 0){
+    const exFim = t.exIdx, nomeFim = SESSION.exercicios[exFim]?.nome;
     stopRestTimer();
+    t.doneEx = exFim;
     haptic('success');
     vibrateRestEnd();
     playBeep(2);
-    notifyRestEnd(SESSION ? SESSION.exercicios[t.exIdx]?.nome : '');
+    notifyRestEnd(nomeFim);
     render();
   }
 }
@@ -3304,24 +3361,7 @@ function ExecucaoScreen(treinoId, divisaoId){
     if(ex.supersetId && !seenSS.has(ex.supersetId)){ seenSS.add(ex.supersetId); ssLabels[ex.supersetId] = 'SS-' + String.fromCharCode(65 + ssLetter++); }
   });
 
-  const ringR = 54, ringCirc = 2 * Math.PI * ringR;
-  const ringPct = SESSION.timer.total ? Math.max(0, Math.min(1, SESSION.timer.secondsLeft / SESSION.timer.total)) : 0;
-  const ringOffset = ringCirc * (1 - ringPct);
-  const timerHtml = SESSION.timer.running ? `<div class="timer-banner" id="timer-banner">
-    <div class="t-label">⏱ Descanse por</div>
-    <div class="t-ex">${escapeHtml(SESSION.exercicios[SESSION.timer.exIdx]?.nome||'')}</div>
-    <div class="t-ring-wrap">
-      <svg class="t-ring-svg" viewBox="0 0 120 120">
-        <circle class="t-ring-bg" cx="60" cy="60" r="${ringR}"/>
-        <circle class="t-ring-fg" id="timer-ring-fg" cx="60" cy="60" r="${ringR}" stroke-dasharray="${ringCirc.toFixed(2)}" stroke-dashoffset="${ringOffset.toFixed(2)}"/>
-      </svg>
-      <div class="t-ring-center">
-        <div class="t-num" id="timer-num">${SESSION.timer.secondsLeft}</div>
-        <div class="t-unit">segundos</div>
-      </div>
-    </div>
-    <button class="t-stop" id="timer-skip" type="button">Pular</button>
-  </div>`:'';
+  const timerHtml = restBannerHtml();
 
   const exHtml = SESSION.exercicios.map((ex, exi)=>{
     const done = ex.sets.every(st=>st.done);
@@ -3446,7 +3486,7 @@ function ExecucaoScreen(treinoId, divisaoId){
     <div class="session-progress-bar"><div class="fill" style="width:${pct}%"></div></div>
     <div class="session-progress-lbl"><span>${doneSets}/${totalSets} séries</span><span>${pct}%</span></div>
     ${timerHtml}
-    <div id="exec-container">${exHtml}</div>
+    <div id="exec-container" class="${timerHtml?'with-timer':''}">${exHtml}</div>
     <button class="btn" id="btn-finalizar-treino" style="margin-top:10px;">${allDone? 'Finalizar treino ✓':'Finalizar treino'}</button>
     <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
       <button class="btn mini ghost" id="btn-plank">${ICONS.bolt} Prancha</button>
@@ -6618,7 +6658,7 @@ function bindScreenEvents(){
     stopRestTimer(); if(SESSION) persistSession();
     releaseWakeLock(); stopMediaSession(); go('treinar');
   });
-  const timerSkip = document.getElementById('timer-skip'); if(timerSkip) timerSkip.addEventListener('click', ()=>{ stopRestTimer(); render(); });
+  view.querySelectorAll('[data-rest]').forEach(el=> el.addEventListener('click', ()=> restAction(el.dataset.rest)));
 
   /* ═══════════════════════════════════════════════════════════
      NOVO: Steppers (carga + reps)

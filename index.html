@@ -3234,6 +3234,39 @@ function sessionElapsedSeconds(){
   const pausedMs = (SESSION.pausedSegundos||0)*1000 + (SESSION.pausedAt ? Date.now() - SESSION.pausedAt : 0);
   return Math.max(0, (Date.now() - SESSION.startTime - pausedMs)/1000);
 }
+/* Caixa para escolher carga e reps do aquecimento */
+function openWarmupPicker(exi, cargaBase){
+  const ex = SESSION.exercicios[exi];
+  const warm = calcWarmup(cargaBase) || [{kg:0},{kg:0}];
+  const campo = (i, tipo, valor, passo, rotulo)=> `<div style="flex:1;min-width:0;">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:4px;text-align:center;">${rotulo}</div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" class="icon-btn" data-wstep="${i}:${tipo}:${-passo}" aria-label="Diminuir">−</button>
+        <input type="number" inputmode="decimal" min="0" step="${passo}" value="${valor}" data-w="${i}:${tipo}" style="flex:1;min-width:0;text-align:center;">
+        <button type="button" class="icon-btn" data-wstep="${i}:${tipo}:${passo}" aria-label="Aumentar">+</button>
+      </div></div>`;
+  const bg = openModal(`
+    <button class="close-x">&times;</button>
+    <h3 style="margin-bottom:2px;">Aquecimento</h3>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px;">${escapeHtml(ex.nome)}${cargaBase>0?` · carga de trabalho ${cargaBase} kg`:''}</p>
+    ${[8,5].map((reps,i)=>`<div style="font-weight:800;font-size:13px;margin:10px 0 6px;">Série ${i+1}</div>
+      <div style="display:flex;gap:12px;">${campo(i,'kg',warm[i].kg,2.5,'Carga (kg)')}${campo(i,'reps',reps,1,'Reps')}</div>`).join('')}
+    <button class="btn" id="w-add" style="margin-top:16px;">Adicionar aquecimento</button>
+  `);
+  const val = (i,tipo)=> Math.max(0, Number(bg.querySelector(`[data-w="${i}:${tipo}"]`).value)||0);
+  bg.querySelector('.close-x').onclick = ()=> closeModal(bg);
+  bg.querySelectorAll('[data-wstep]').forEach(el=> el.onclick = ()=>{
+    const [i,tipo,d] = el.dataset.wstep.split(':');
+    bg.querySelector(`[data-w="${i}:${tipo}"]`).value = Math.max(0, val(i,tipo) + Number(d));
+  });
+  bg.querySelector('#w-add').onclick = ()=>{
+    if(ex.sets.some(st=>st.warmup)){ closeModal(bg); return; }
+    const novas = [0,1].filter(i=> val(i,'reps')>0).map(i=> ({ repeticoes: val(i,'reps'), carga: val(i,'kg'), done:false, warmup:true, rir:null, falha:false, isDrop:false }));
+    if(!novas.length){ showToast('Informe as repetições'); return; }
+    ex.sets = [...novas, ...ex.sets];
+    persistSession(); closeModal(bg); render(); showToast('Aquecimento adicionado 🔥');
+  };
+}
 /* Timer de descanso: barra compacta, tela expandida e aviso de fim */
 function restNextSet(exi){
   let ex = SESSION.exercicios[exi];
@@ -6819,16 +6852,7 @@ function bindScreenEvents(){
     const ex = SESSION.exercicios[exi];
     if(ex.sets.some(s=>s.warmup)){ showToast('Já existem séries de aquecimento'); return; }
     const cargaBase = ex.sets[0]?.carga || ex.carga || 0;
-    if(cargaBase <= 0){ showToast('Defina a carga de trabalho primeiro'); return; }
-    const warm = calcWarmup(cargaBase);
-    if(!warm) return;
-    const novas = [
-      { repeticoes: 8, carga: warm[0].kg, done:false, warmup:true, rir:null, falha:false, isDrop:false },
-      { repeticoes: 5, carga: warm[1].kg, done:false, warmup:true, rir:null, falha:false, isDrop:false }
-    ];
-    ex.sets = [...novas, ...ex.sets];
-    persistSession(); render();
-    showToast('Aquecimento gerado 🔥');
+    openWarmupPicker(exi, cargaBase);
   }));
   view.querySelectorAll('[data-repeat-last]').forEach(el=> el.addEventListener('click', ()=>{
     const exi = Number(el.dataset.repeatLast); const ex = SESSION.exercicios[exi];

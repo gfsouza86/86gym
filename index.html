@@ -240,6 +240,7 @@
   .set-num{min-width:48px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--text);font-family:var(--font-display);font-weight:800;font-size:14px;cursor:pointer;}
   .set-num.wu{color:var(--orange);}
   .set-num span{font-size:9px;color:var(--muted);}
+  .celebrate-card{max-height:92vh;overflow-y:auto;}
   .set-actions[hidden], .exec-ex-actions [hidden]{display:none !important;}
   .set-table tr.done-row td:last-child{opacity:1;}
 
@@ -703,7 +704,7 @@
   .timer-banner.done .t-title{font-family:var(--font-display);font-weight:800;font-size:34px;color:#C8F94B;text-align:center;}
   .timer-banner.done .t-sm{text-align:center;}
   .timer-banner.done .t-fill{background:#C8F94B;}
-  #exec-container.with-timer{padding-bottom:200px;}
+  .timer-banner:not(.full) ~ div:last-child{padding-bottom:210px;}
   .session-clock{text-align:center;color:var(--muted);font-size:13px;margin-bottom:14px;}
   .session-clock b{color:var(--text);font-family:var(--font-display);font-weight:700;font-size:19px;}
   .session-clock .paused-tag{color:var(--orange);font-weight:700;}
@@ -3608,74 +3609,110 @@ function startSessionClock(){
 function editSessionModal(sessionId){
   const h = DB.historico.find(x=> x.id === sessionId);
   if(!h) return;
+  const edit = JSON.parse(JSON.stringify(h));
+  let novaData = todayKey(h.data);
   const bg = openModal(`
     <button class="close-x">&times;</button>
     <h3 style="margin-bottom:4px;">Editar sessão</h3>
-    <p style="color:var(--muted);font-size:13px;margin-bottom:16px;">${escapeHtml(h.treinoNome)} · ${new Date(h.data).toLocaleDateString('pt-BR')}</p>
-    <div id="edit-body">
-      ${h.exercicios.map((e, ei)=>`
-        <div class="card" style="padding:12px;margin-bottom:10px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <b style="font-size:13px;">${escapeHtml(e.nome)}</b>
-            <button class="icon-btn mini" data-edit-del-ex="${ei}">${ICONS.trash}</button>
-          </div>
-          <table style="width:100%;border-collapse:collapse;">
-            <tr><th style="font-size:11px;color:var(--muted);text-align:center;">Série</th><th style="font-size:11px;color:var(--muted);text-align:center;">Reps</th><th style="font-size:11px;color:var(--muted);text-align:center;">Carga</th></tr>
-            ${(e.setsDetalhados||[]).filter(s=>!s.warmup).map((s, si)=>`
-              <tr>
-                <td style="text-align:center;font-size:12px;padding:4px;">${si+1}</td>
-                <td><input type="text" inputmode="numeric" value="${s.reps||0}" data-edit-set="${ei}:${si}:reps" style="padding:6px;font-size:13px;text-align:center;"></td>
-                <td><input type="text" inputmode="decimal" value="${s.carga||0}" data-edit-set="${ei}:${si}:carga" style="padding:6px;font-size:13px;text-align:center;"></td>
-              </tr>`).join('')}
-          </table>
-        </div>
-      `).join('')}
-    </div>
+    <p style="color:var(--muted);font-size:13px;margin-bottom:12px;">${escapeHtml(h.treinoNome||'')}${h.divisaoLetra?' · '+escapeHtml(h.divisaoLetra):''}</p>
+    <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Data</label>
+    <input type="date" id="edit-date" value="${novaData}" max="${todayKey(Date.now())}" style="margin-bottom:12px;">
+    <div id="edit-body"></div>
     <div class="row" style="margin-top:16px;">
       <button class="btn secondary" id="edit-cancel" style="flex:1;">Cancelar</button>
       <button class="btn" id="edit-save" style="flex:1;">Salvar</button>
     </div>
   `);
-  const edit = JSON.parse(JSON.stringify(h));
+  const body = bg.querySelector('#edit-body');
+  const th = t=> `<th style="font-size:11px;color:var(--muted);text-align:center;">${t}</th>`;
+  const desenhar = ()=>{
+    body.innerHTML = edit.exercicios.map((e, ei)=>{
+      let n = 0;
+      const linhas = (e.setsDetalhados||[]).map((st, si)=> st.warmup ? '' : `<tr>
+          <td style="text-align:center;font-size:12px;">${++n}</td>
+          <td><input type="text" inputmode="numeric" value="${st.reps||0}" data-edit-set="${ei}:${si}:reps" style="padding:6px;text-align:center;"></td>
+          <td><input type="text" inputmode="decimal" value="${st.carga||0}" data-edit-set="${ei}:${si}:carga" style="padding:6px;text-align:center;"></td>
+          <td style="text-align:center;"><input type="checkbox" ${st.done?'checked':''} data-edit-done="${ei}:${si}" aria-label="Série feita" style="width:24px;height:24px;"></td>
+          <td style="text-align:center;"><button type="button" class="icon-btn mini" data-edit-del-set="${ei}:${si}" aria-label="Excluir série">✕</button></td>
+        </tr>`).join('');
+      return `<div class="card" style="padding:12px;margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <b style="font-size:13px;">${escapeHtml(e.nome)}</b>
+          <button type="button" class="icon-btn mini" data-edit-del-ex="${ei}" aria-label="Excluir exercício">${ICONS.trash}</button>
+        </div>
+        <table style="width:100%;border-collapse:collapse;table-layout:fixed;">
+          <tr>${th('Série')}${th('Reps')}${th('Carga')}${th('Feita')}${th('')}</tr>${linhas}
+        </table>
+        <button type="button" class="btn mini secondary" data-edit-add="${ei}" style="margin-top:8px;">+ Série</button>
+      </div>`;
+    }).join('');
+    const par = v=> v.split(':').map(Number);
+    body.querySelectorAll('[data-edit-set]').forEach(inp=> inp.oninput = ()=>{
+      const [ei, si, f] = inp.dataset.editSet.split(':');
+      edit.exercicios[ei].setsDetalhados[si][f] = Number(String(inp.value).replace(',','.'))||0;
+    });
+    body.querySelectorAll('[data-edit-done]').forEach(c=> c.onchange = ()=>{ const [ei,si] = par(c.dataset.editDone); edit.exercicios[ei].setsDetalhados[si].done = c.checked; });
+    body.querySelectorAll('[data-edit-del-set]').forEach(el=> el.onclick = ()=>{ const [ei,si] = par(el.dataset.editDelSet); edit.exercicios[ei].setsDetalhados.splice(si,1); desenhar(); });
+    body.querySelectorAll('[data-edit-add]').forEach(el=> el.onclick = ()=>{
+      const e = edit.exercicios[Number(el.dataset.editAdd)];
+      e.setsDetalhados = e.setsDetalhados || [];
+      const base = e.setsDetalhados.filter(st=>!st.warmup).pop() || { reps:e.repsMedias||0, carga:e.carga||0 };
+      e.setsDetalhados.push({ reps:base.reps, carga:base.carga, done:true, warmup:false, rir:null, falha:false });
+      desenhar();
+    });
+    body.querySelectorAll('[data-edit-del-ex]').forEach(el=> el.onclick = ()=>{
+      if(!confirm('Excluir este exercício da sessão?')) return;
+      edit.exercicios.splice(Number(el.dataset.editDelEx), 1); desenhar();
+    });
+  };
+  desenhar();
+  bg.querySelector('#edit-date').onchange = ev=>{ novaData = ev.target.value; };
   bg.querySelector('.close-x').onclick = ()=> closeModal(bg);
   bg.querySelector('#edit-cancel').onclick = ()=> closeModal(bg);
-  bg.querySelectorAll('[data-edit-set]').forEach(inp=>{
-    inp.addEventListener('input', ()=>{
-      const [ei, si, f] = inp.dataset.editSet.split(':');
-      const e = edit.exercicios[Number(ei)];
-      let counter = 0;
-      e.setsDetalhados.forEach(s=>{
-        if(!s.warmup){
-          if(counter === Number(si)){ if(f === 'reps') s.reps = Number(inp.value)||0; if(f === 'carga') s.carga = Number(inp.value)||0; }
-          counter++;
-        }
-      });
-    });
-  });
-  bg.querySelectorAll('[data-edit-del-ex]').forEach(el=> el.addEventListener('click', ()=>{
-    if(!confirm('Excluir este exercício da sessão?')) return;
-    edit.exercicios.splice(Number(el.dataset.editDelEx), 1);
-    closeModal(bg);
-    const h2 = DB.historico.find(x=> x.id === sessionId);
-    h2.exercicios = edit.exercicios;
-    saveHistorico();
-    showToast('Exercício removido');
-    editSessionModal(sessionId);
-  }));
   bg.querySelector('#edit-save').onclick = ()=>{
     edit.exercicios.forEach(e=>{
-      const valid = (e.setsDetalhados||[]).filter(s=>!s.warmup && s.done);
-      const reps = valid.map(s=>Number(s.reps)||0).filter(r=>r>0);
+      const work = (e.setsDetalhados||[]).filter(st=>!st.warmup), valid = work.filter(st=>st.done);
+      const reps = valid.map(st=>Number(st.reps)||0).filter(r=>r>0);
+      e.setsTotal = work.length; e.setsFeitas = valid.length;
       e.repsMedias = reps.length ? Math.round(reps.reduce((a,b)=>a+b,0)/reps.length) : 0;
       const lastDone = valid[valid.length-1];
       if(lastDone) e.carga = Number(lastDone.carga)||0;
     });
+    if(novaData && novaData !== todayKey(h.data)){
+      if(novaData > todayKey(Date.now())){ showToast('Escolha uma data até hoje'); return; }
+      const [y,m,d] = novaData.split('-').map(Number), nd = new Date(edit.data);
+      nd.setFullYear(y, m-1, d); edit.data = nd.getTime();
+      if(isRestDay(novaData)) toggleRestDay(novaData);
+      DB.historico = DB.historico.filter(x=> !(x.tipo==='descanso' && todayKey(x.data)===novaData));
+    }
     const idx = DB.historico.findIndex(x=> x.id === sessionId);
-    if(idx >= 0){ DB.historico[idx] = edit; saveHistorico(); }
+    if(idx >= 0){ DB.historico[idx] = edit; DB.historico.sort((a,b)=> a.data - b.data); saveHistorico(); }
     closeModal(bg);
     showToast('Sessão atualizada');
     render();
   };
+}
+/* Comparação com o último treino igual (mesmo treino e divisão, cronometrado) */
+function compararComAnterior(treinoId, letra, resumo){
+  const ant = DB.historico.filter(h=> h.tipo==='forca' && h.treinoId===treinoId && h.divisaoLetra===letra && h.duracaoSegundos>0)
+    .sort((a,b)=> b.data - a.data)[0];
+  if(!ant) return null;
+  const medir = e=>{
+    const f = (e.setsDetalhados||[]).filter(st=> st.done && !st.warmup);
+    return f.length ? { carga: Math.max(...f.map(st=>Number(st.carga)||0)), reps: f.reduce((a,st)=>a+(Number(st.reps)||0),0) } : null;
+  };
+  const itens = resumo.map(e=>{
+    const antes = (ant.exercicios||[]).find(x=> x.nome===e.nome), a = antes && medir(antes), n = medir(e);
+    if(!a || !n) return null;
+    const dc = Math.round((n.carga-a.carga)*100)/100, dr = n.reps-a.reps;
+    const sinal = v=> (v>0?'+':'−') + String(Math.abs(v)).replace('.',',');
+    const partes = [];
+    if(dc) partes.push(`${sinal(dc)} kg`);
+    if(dr) partes.push(`${sinal(dr)} reps`);
+    const tom = dc>0 || (!dc && dr>0) ? 'var(--lime)' : (dc<0 || dr<0 ? 'var(--orange)' : 'var(--muted)');
+    return { nome: e.nome, texto: partes.join(' · ') || 'igual', tom };
+  }).filter(Boolean);
+  return itens.length ? { data: ant.data, itens } : null;
 }
 
 /* ============================================================
@@ -4198,6 +4235,10 @@ function showWorkoutComplete(data){
         <h2 class="celebrate-title">TREINO <span class="accent">CONCLUÍDO</span></h2>
         <p class="celebrate-sub">${escapeHtml(data.subtitulo || 'Você mandou bem hoje!')}</p>
         <div class="celebrate-stats">${(data.stats||[]).map(s=>`<div class="celebrate-stat"><div class="v">${escapeHtml(String(s.v))}</div><div class="l">${escapeHtml(s.l)}</div></div>`).join('')}</div>
+        ${data.comparacao ? `<div style="margin-bottom:18px;text-align:left;">
+          <div style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:800;margin-bottom:6px;">Comparado com ${dateShort(data.comparacao.data)}</div>
+          ${data.comparacao.itens.map(c=>`<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0;"><span>${escapeHtml(c.nome)}</span><b style="color:${c.tom};white-space:nowrap;">${c.texto}</b></div>`).join('')}
+        </div>` : ''}
         ${data.novosBadges?.length ? `<div style="margin-bottom:18px;opacity:0;animation:titleIn .5s ease-out 1.5s forwards;">
           <div style="font-size:11px;color:var(--gold);text-transform:uppercase;letter-spacing:1px;font-weight:800;margin-bottom:8px;">🏆 Novas conquistas</div>
           ${data.novosBadges.map(b=>`<div style="display:flex;gap:10px;align-items:center;margin-bottom:6px;background:rgba(255,209,102,0.1);padding:10px;border-radius:10px;text-align:left;"><div style="width:32px;height:32px;border-radius:50%;background:var(--gold);color:#1a0d05;display:flex;align-items:center;justify-content:center;">${ICONS[b.icon]||ICONS.star}</div><div><b style="font-size:13px;">${escapeHtml(b.name)}</b><br><small style="color:var(--muted);font-size:11px;">${escapeHtml(b.desc)}</small></div></div>`).join('')}
@@ -7069,6 +7110,7 @@ view.querySelectorAll('[data-del-set]').forEach(el=> el.addEventListener('click'
           saveTreinos();
         }
       }
+      const comparacao = compararComAnterior(SESSION.treinoId, SESSION.divisaoLetra, resumo);
       DB.historico.push({
         id: uid(), tipo:'forca', treinoId: SESSION.treinoId, treinoNome: SESSION.treinoNome, divisaoLetra: SESSION.divisaoLetra,
         data: Date.now(), duracaoSegundos, exercicios: resumo, nota: post.nota || '', humor: post.humor || null
@@ -7083,7 +7125,7 @@ view.querySelectorAll('[data-del-set]').forEach(el=> el.addEventListener('click'
       await showWorkoutComplete({
         subtitulo: 'Bom treino!',
         stats: [ { v: formatSeconds(duracaoSegundos), l: 'Duração' }, { v: totalSets, l: 'Séries' }, { v: resumo.length, l: 'Exercícios' } ],
-        gruposTreinados, novosBadges
+        gruposTreinados, novosBadges, comparacao
       });
       go('historico');
     }catch(err){ console.error('[86gym finalizar]', err); showGlobalError('Erro: ' + (err.message||'?')); }
